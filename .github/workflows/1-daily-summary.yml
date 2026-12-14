@@ -1,0 +1,100 @@
+name: Daily Telegram summary
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  summary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post the daily summary to Telegram
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess, urllib.request
+          from datetime import date, datetime
+          from zoneinfo import ZoneInfo
+
+          CAIRO = ZoneInfo("Africa/Cairo")
+          AR_MONTHS = {1: "يناير", 2: "فبراير", 3: "مارس", 4: "أبريل", 5: "مايو", 6: "يونيو",
+                       7: "يوليو", 8: "أغسطس", 9: "سبتمبر", 10: "أكتوبر", 11: "نوفمبر", 12: "ديسمبر"}
+          EXAMS = [
+              ("2026-12-27", "Mathematics 0 / Biology 0"),
+              ("2026-12-29", "Introduction to Computer Science"),
+              ("2026-12-31", "Computer Law"),
+              ("2027-01-03", "Social Issues and Human Rights"),
+              ("2027-01-05", "Mathematics I"),
+              ("2027-01-09", "Electronics"),
+              ("2027-01-12", "Human Rights and Anti-Corruption"),
+              ("2027-01-14", "Physics I"),
+              ("2027-01-16", "Technical Writing"),
+          ]
+
+          def ar_date(d):
+              return f"{d.day} {AR_MONTHS[d.month]}"
+
+          def latest_report():
+              out = subprocess.run(["git", "log", "--pretty=format:", "--name-only", "--", "reports/"],
+                                   capture_output=True, text=True).stdout
+              for line in out.splitlines():
+                  line = line.strip()
+                  if line and not line.endswith("/"):
+                      return line
+              return None
+
+          today = datetime.now(CAIRO).date()
+          upcoming = [(date.fromisoformat(d), name) for d, name in EXAMS if date.fromisoformat(d) >= today]
+
+          lines = ["صباح الخير يا طارق 👋"]
+          if upcoming:
+              d, name = upcoming[0]
+              days = (d - today).days
+              if days == 0:
+                  lines.append(f"النهاردة امتحان {name} الساعة 10 الصبح. ربنا معاك 💪")
+              elif days == 1:
+                  lines.append(f"باقي يوم واحد على امتحان {name} ({ar_date(d)}).")
+              else:
+                  lines.append(f"باقي {days} يوم على أقرب امتحان: {name} ({ar_date(d)}).")
+          else:
+              lines.append("خلصت كل الامتحانات اللي في الجدول. مبروك 🎉")
+
+          report = latest_report()
+          if report:
+              lines.append(f"آخر تقرير في المكتبة: {report}")
+
+          text = "\n".join(lines)
+
+          token = os.environ["TELEGRAM_TOKEN"]
+          chat = os.environ.get("TELEGRAM_CHAT_ID", "")
+          if not chat:
+              with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/getUpdates", timeout=30) as r:
+                  data = json.load(r)
+              ids = [u.get("message", {}).get("chat", {}).get("id") for u in data.get("result", [])]
+              ids = [i for i in ids if i]
+              chat = str(ids[-1]) if ids else ""
+          if not chat:
+              raise SystemExit("No TELEGRAM_CHAT_ID secret and no recent bot message to learn the chat id from.")
+
+          body = json.dumps({"chat_id": chat, "text": text}).encode()
+          req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=body,
+                                       headers={"Content-Type": "application/json"})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  ok = json.load(r).get("ok")
+          except Exception as e:
+              raise SystemExit(f"Telegram send failed: {type(e).__name__}")
+          print("sent:", ok)
+          print(text)
+          PY
