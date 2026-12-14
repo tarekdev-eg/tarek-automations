@@ -1,0 +1,234 @@
+name: Daily vulnerability report to Telegram
+on:
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Send the next report to Telegram
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import html
+          import json
+          import os
+          import re
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          REPORTS = Path("reports")
+          STATE = Path("state/sent.json")
+          LIMIT = 3900
+
+
+          def load_sent():
+              if STATE.exists():
+                  try:
+                      return list(json.loads(STATE.read_text(encoding="utf-8")).get("sent", []))
+                  except Exception:
+                      return []
+              return []
+
+
+          def save_sent(sent):
+              STATE.parent.mkdir(parents=True, exist_ok=True)
+              STATE.write_text(json.dumps({"sent": sent}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+          def inline(text):
+              text = html.escape(text)
+              text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+              text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+              text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', text)
+              return text
+
+
+          def to_blocks(md):
+              blocks = []
+              buf = []
+
+              def flush():
+                  if buf:
+                      blocks.append(inline("\n".join(buf)))
+                      buf.clear()
+
+              lines = md.split("\n")
+              i = 0
+              while i < len(lines):
+                  line = lines[i]
+                  if line.strip().startswith("```"):
+                      flush()
+                      i += 1
+                      code = []
+                      while i < len(lines) and not lines[i].strip().startswith("```"):
+                          code.append(lines[i])
+                          i += 1
+                      i += 1
+                      blocks.append("<pre>" + html.escape("\n".join(code)) + "</pre>")
+                      continue
+                  if not line.strip():
+                      flush()
+                      i += 1
+                      continue
+                  if line.startswith("#"):
+                      flush()
+                      blocks.append("<b>" + inline(line.lstrip("#").strip()) + "</b>")
+                      i += 1
+                      continue
+                  if line.startswith("- "):
+                      flush()
+                      blocks.append("• " + inline(line[2:].strip()))
+                      i += 1
+                      continue
+                  if re.match(r"^\d+\.\s", line):
+                      flush()
+                      blocks.append(inline(line.strip()))
+                      i += 1
+                      continue
+                  buf.append(line)
+                  i += 1
+              flush()
+              return blocks
+
+
+          def split_block(block):
+              """Break an over-long block on line boundaries, keeping <pre> valid."""
+              pre = block.startswith("<pre>") and block.endswith("</pre>")
+              body = block[5:-6] if pre else block
+              parts = []
+              cur = ""
+              for line in body.split("\n"):
+                  while len(line) > LIMIT - 20:
+                      if cur:
+                          parts.append(cur)
+                          cur = ""
+                      parts.append(line[: LIMIT - 20])
+                      line = line[LIMIT - 20:]
+                  if len(cur) + len(line) + 1 > LIMIT - 20:
+                      parts.append(cur)
+                      cur = line
+                  else:
+                      cur = (cur + "\n" + line) if cur else line
+              if cur:
+                  parts.append(cur)
+              if pre:
+                  return ["<pre>" + p + "</pre>" for p in parts]
+              return parts
+
+
+          def to_chunks(blocks):
+              chunks = []
+              cur = []
+              size = 0
+              for block in blocks:
+                  pieces = [block] if len(block) <= LIMIT else split_block(block)
+                  for piece in pieces:
+                      add = len(piece) + 2
+                      if cur and size + add > LIMIT:
+                          chunks.append("\n\n".join(cur))
+                          cur = []
+                          size = 0
+                      cur.append(piece)
+                      size += add
+              if cur:
+                  chunks.append("\n\n".join(cur))
+              return chunks
+
+
+          def send(token, chat, text, parse_mode="HTML"):
+              payload = {"chat_id": chat, "text": text, "disable_web_page_preview": True}
+              if parse_mode:
+                  payload["parse_mode"] = parse_mode
+              body = json.dumps(payload).encode("utf-8")
+              req = urllib.request.Request(
+                  "https://api.telegram.org/bot%s/sendMessage" % token,
+                  data=body,
+                  headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.load(resp)
+
+
+          def plain(text):
+              text = re.sub(r"<[^>]+>", "", text)
+              return html.unescape(text)
+
+
+          def main():
+              sent = load_sent()
+              files = sorted(p for p in REPORTS.glob("*.md")) if REPORTS.exists() else []
+              pending = [p for p in files if p.name not in sent]
+              if not pending:
+                  print("nothing to send: %d reports, all sent" % len(files))
+                  return 0
+
+              report = pending[0]
+              md = report.read_text(encoding="utf-8")
+              chunks = to_chunks(to_blocks(md))
+              print("sending %s in %d message(s), %d chars" % (report.name, len(chunks), len(md)))
+
+              token = os.environ["TELEGRAM_TOKEN"]
+              chat = os.environ.get("TELEGRAM_CHAT_ID", "")
+              if not chat:
+                  with urllib.request.urlopen("https://api.telegram.org/bot%s/getUpdates" % token, timeout=30) as r:
+                      data = json.load(r)
+                  ids = [u.get("message", {}).get("chat", {}).get("id") for u in data.get("result", [])]
+                  ids = [i for i in ids if i]
+                  chat = str(ids[-1]) if ids else ""
+              if not chat:
+                  raise SystemExit("no TELEGRAM_CHAT_ID and no recent bot message to learn the chat id from")
+
+              for n, chunk in enumerate(chunks, 1):
+                  try:
+                      res = send(token, chat, chunk)
+                  except urllib.error.HTTPError as e:
+                      detail = e.read().decode("utf-8", "replace")[:400]
+                      print("chunk %d html send failed: %s" % (n, detail))
+                      res = send(token, chat, plain(chunk), parse_mode=None)
+                  ok = res.get("ok")
+                  mid = res.get("result", {}).get("message_id")
+                  print("chunk %d/%d ok=%s message_id=%s chars=%d" % (n, len(chunks), ok, mid, len(chunk)))
+                  if n == 1:
+                      print("first message starts with: %s" % plain(chunk)[:220].replace("\n", " | "))
+                  if n < len(chunks):
+                      time.sleep(1.5)
+
+              sent.append(report.name)
+              save_sent(sent)
+              print("state: sent %d of %d reports" % (len(sent), len(files)))
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
+      - name: Record which report was sent
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/sent.json
+          if git diff --cached --quiet; then
+            echo "no state change"
+          else
+            git commit -m "chore: record sent report"
+            git push
+          fi
