@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -32,6 +34,7 @@ jobs:
           import json
           import os
           import re
+          import subprocess
           import sys
           import time
           from datetime import datetime, timedelta, timezone
@@ -62,14 +65,32 @@ jobs:
               STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-          def too_soon(state):
-              stamp = state.get("last_sent_at")
-              if not stamp:
-                  return None
+          def last_commit_time(path):
+              """Fallback guard: when the state file has no timestamp, use the last commit that touched it."""
               try:
-                  last = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+                  out = subprocess.run(["git", "log", "-1", "--format=%cI", "--", str(path)],
+                                       capture_output=True, text=True).stdout.strip()
+                  if not out:
+                      return None
+                  return datetime.fromisoformat(out)
               except Exception:
                   return None
+
+
+          def too_soon(state):
+              stamp = state.get("last_sent_at")
+              last = None
+              if stamp:
+                  try:
+                      last = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+                  except Exception:
+                      last = None
+              if last is None:
+                  last = last_commit_time(STATE)
+              if last is None:
+                  return None
+              if last.tzinfo is None:
+                  last = last.replace(tzinfo=timezone.utc)
               gap = datetime.now(timezone.utc) - last
               if gap < timedelta(hours=GUARD_HOURS):
                   return gap
