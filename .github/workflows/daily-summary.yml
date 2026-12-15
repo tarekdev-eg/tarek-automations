@@ -1,10 +1,10 @@
 name: Daily Telegram summary
 on:
   schedule:
+    - cron: "0 4 * * *"
+    - cron: "0 5 * * *"
     - cron: "0 6 * * *"
     - cron: "0 7 * * *"
-    - cron: "0 8 * * *"
-    - cron: "0 9 * * *"
   workflow_dispatch:
 
 permissions:
