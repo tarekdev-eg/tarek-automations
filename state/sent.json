@@ -1,5 +1,6 @@
 {
   "sent": [
-    "01-sql-injection.md"
+    "01-sql-injection.md",
+    "02-xss.md"
   ]
 }
