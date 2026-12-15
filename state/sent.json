@@ -1,6 +1,8 @@
 {
   "sent": [
     "01-sql-injection.md",
-    "02-xss.md"
-  ]
+    "02-xss.md",
+    "03-csrf.md"
+  ],
+  "last_sent_at": "2026-12-15T07:10:44Z"
 }
