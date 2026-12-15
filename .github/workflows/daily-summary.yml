@@ -66,14 +66,27 @@ jobs:
           today = datetime.now(CAIRO).date()
           today_str = today.isoformat()
 
+          def last_state_commit_date():
+              out = subprocess.run(["git", "log", "-1", "--format=%cI", "--", str(STATE)],
+                                   capture_output=True, text=True).stdout.strip()
+              if not out:
+                  return None
+              try:
+                  return datetime.fromisoformat(out).astimezone(CAIRO).date().isoformat()
+              except Exception:
+                  return None
+
+          already = None
           if STATE.exists():
               try:
                   already = json.loads(STATE.read_text(encoding="utf-8")).get("last_date")
               except Exception:
                   already = None
-              if already == today_str:
-                  print("guard: summary already sent for", today_str, "- this fire does nothing")
-                  raise SystemExit(0)
+          if already is None:
+              already = last_state_commit_date()
+          if already == today_str:
+              print("guard: summary already sent for", today_str, "- this fire does nothing")
+              raise SystemExit(0)
 
           upcoming = [(date.fromisoformat(d), name) for d, name in EXAMS if date.fromisoformat(d) >= today]
 
