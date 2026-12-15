@@ -2,6 +2,9 @@ name: Daily vulnerability report to Telegram
 on:
   schedule:
     - cron: "30 6 * * *"
+    - cron: "30 7 * * *"
+    - cron: "30 8 * * *"
+    - cron: "30 9 * * *"
   workflow_dispatch:
 
 permissions:
@@ -31,6 +34,7 @@ jobs:
           import re
           import sys
           import time
+          from datetime import datetime, timedelta, timezone
           import urllib.error
           import urllib.request
           from pathlib import Path
@@ -38,20 +42,38 @@ jobs:
           REPORTS = Path("reports")
           STATE = Path("state/sent.json")
           LIMIT = 3900
+          GUARD_HOURS = 18
 
 
-          def load_sent():
+          def load_state():
               if STATE.exists():
                   try:
-                      return list(json.loads(STATE.read_text(encoding="utf-8")).get("sent", []))
+                      data = json.loads(STATE.read_text(encoding="utf-8"))
                   except Exception:
-                      return []
-              return []
+                      return {"sent": [], "last_sent_at": None}
+                  if isinstance(data, list):
+                      return {"sent": list(data), "last_sent_at": None}
+                  return {"sent": list(data.get("sent", [])), "last_sent_at": data.get("last_sent_at")}
+              return {"sent": [], "last_sent_at": None}
 
 
-          def save_sent(sent):
+          def save_state(state):
               STATE.parent.mkdir(parents=True, exist_ok=True)
-              STATE.write_text(json.dumps({"sent": sent}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+              STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+          def too_soon(state):
+              stamp = state.get("last_sent_at")
+              if not stamp:
+                  return None
+              try:
+                  last = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+              except Exception:
+                  return None
+              gap = datetime.now(timezone.utc) - last
+              if gap < timedelta(hours=GUARD_HOURS):
+                  return gap
+              return None
 
 
           def inline(text):
@@ -175,7 +197,13 @@ jobs:
 
 
           def main():
-              sent = load_sent()
+              state = load_state()
+              gap = too_soon(state)
+              if gap is not None:
+                  print("guard: last send was %s ago, this fire does nothing" % str(gap).split(".")[0])
+                  return 0
+
+              sent = state["sent"]
               files = sorted(p for p in REPORTS.glob("*.md")) if REPORTS.exists() else []
               pending = [p for p in files if p.name not in sent]
               if not pending:
@@ -214,8 +242,10 @@ jobs:
                       time.sleep(1.5)
 
               sent.append(report.name)
-              save_sent(sent)
-              print("state: sent %d of %d reports" % (len(sent), len(files)))
+              state["sent"] = sent
+              state["last_sent_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+              save_state(state)
+              print("state: sent %d of %d reports, last_sent_at=%s" % (len(sent), len(files), state["last_sent_at"]))
               return 0
 
 
