@@ -2,10 +2,17 @@ name: Daily Telegram summary
 on:
   schedule:
     - cron: "0 6 * * *"
+    - cron: "0 7 * * *"
+    - cron: "0 8 * * *"
+    - cron: "0 9 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: daily-summary
+  cancel-in-progress: false
 
 jobs:
   summary:
@@ -25,9 +32,11 @@ jobs:
           python - <<'PY'
           import json, os, subprocess, urllib.request
           from datetime import date, datetime
+          from pathlib import Path
           from zoneinfo import ZoneInfo
 
           CAIRO = ZoneInfo("Africa/Cairo")
+          STATE = Path("state/summary.json")
           AR_MONTHS = {1: "يناير", 2: "فبراير", 3: "مارس", 4: "أبريل", 5: "مايو", 6: "يونيو",
                        7: "يوليو", 8: "أغسطس", 9: "سبتمبر", 10: "أكتوبر", 11: "نوفمبر", 12: "ديسمبر"}
           EXAMS = [
@@ -55,6 +64,17 @@ jobs:
               return None
 
           today = datetime.now(CAIRO).date()
+          today_str = today.isoformat()
+
+          if STATE.exists():
+              try:
+                  already = json.loads(STATE.read_text(encoding="utf-8")).get("last_date")
+              except Exception:
+                  already = None
+              if already == today_str:
+                  print("guard: summary already sent for", today_str, "- this fire does nothing")
+                  raise SystemExit(0)
+
           upcoming = [(date.fromisoformat(d), name) for d, name in EXAMS if date.fromisoformat(d) >= today]
 
           lines = ["صباح الخير يا طارق 👋"]
@@ -97,4 +117,19 @@ jobs:
               raise SystemExit(f"Telegram send failed: {type(e).__name__}")
           print("sent:", ok)
           print(text)
+
+          STATE.parent.mkdir(parents=True, exist_ok=True)
+          STATE.write_text(json.dumps({"last_date": today_str}, indent=2) + "\n", encoding="utf-8")
+          print("state: summary recorded for", today_str)
           PY
+      - name: Record that today's summary went out
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/summary.json
+          if git diff --cached --quiet; then
+            echo "no state change"
+          else
+            git commit -m "chore: record daily summary date"
+            git push
+          fi
