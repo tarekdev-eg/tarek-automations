@@ -2,7 +2,8 @@
   "sent": [
     "01-sql-injection.md",
     "02-xss.md",
-    "03-csrf.md"
+    "03-csrf.md",
+    "04-idor.md"
   ],
-  "last_sent_at": "2026-12-15T07:10:44Z"
+  "last_sent_at": "2026-12-16T05:12:17Z"
 }
