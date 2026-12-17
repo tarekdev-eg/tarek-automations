@@ -3,7 +3,8 @@
     "01-sql-injection.md",
     "02-xss.md",
     "03-csrf.md",
-    "04-idor.md"
+    "04-idor.md",
+    "05-ssrf.md"
   ],
-  "last_sent_at": "2026-12-16T05:12:17Z"
+  "last_sent_at": "2026-12-17T05:16:17Z"
 }
