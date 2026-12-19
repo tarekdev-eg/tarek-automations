@@ -5,7 +5,8 @@
     "03-csrf.md",
     "04-idor.md",
     "05-ssrf.md",
-    "06-xxe.md"
+    "06-xxe.md",
+    "07-path-traversal.md"
   ],
-  "last_sent_at": "2026-12-18T05:15:06Z"
+  "last_sent_at": "2026-12-19T05:07:19Z"
 }
