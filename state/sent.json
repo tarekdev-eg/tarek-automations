@@ -6,7 +6,8 @@
     "04-idor.md",
     "05-ssrf.md",
     "06-xxe.md",
-    "07-path-traversal.md"
+    "07-path-traversal.md",
+    "08-auth-bypass.md"
   ],
-  "last_sent_at": "2026-12-19T05:07:19Z"
+  "last_sent_at": "2026-12-20T05:08:42Z"
 }
