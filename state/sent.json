@@ -9,7 +9,8 @@
     "07-path-traversal.md",
     "08-auth-bypass.md",
     "09-deserialization.md",
-    "10-race-condition.md"
+    "10-race-condition.md",
+    "11-ssti.md"
   ],
-  "last_sent_at": "2026-12-22T05:21:52Z"
+  "last_sent_at": "2026-12-23T05:21:29Z"
 }
