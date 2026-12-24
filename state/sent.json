@@ -10,7 +10,8 @@
     "08-auth-bypass.md",
     "09-deserialization.md",
     "10-race-condition.md",
-    "11-ssti.md"
+    "11-ssti.md",
+    "12-request-smuggling.md"
   ],
-  "last_sent_at": "2026-12-23T05:21:29Z"
+  "last_sent_at": "2026-12-24T05:23:13Z"
 }
