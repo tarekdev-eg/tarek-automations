@@ -11,7 +11,8 @@
     "09-deserialization.md",
     "10-race-condition.md",
     "11-ssti.md",
-    "12-request-smuggling.md"
+    "12-request-smuggling.md",
+    "13-business-logic.md"
   ],
-  "last_sent_at": "2026-12-24T05:23:13Z"
+  "last_sent_at": "2026-12-25T05:25:51Z"
 }
