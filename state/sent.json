@@ -12,7 +12,8 @@
     "10-race-condition.md",
     "11-ssti.md",
     "12-request-smuggling.md",
-    "13-business-logic.md"
+    "13-business-logic.md",
+    "14-jwt.md"
   ],
-  "last_sent_at": "2026-12-25T05:25:51Z"
+  "last_sent_at": "2026-12-26T05:13:24Z"
 }
