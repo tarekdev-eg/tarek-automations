@@ -13,7 +13,8 @@
     "11-ssti.md",
     "12-request-smuggling.md",
     "13-business-logic.md",
-    "14-jwt.md"
+    "14-jwt.md",
+    "15-subdomain-takeover.md"
   ],
-  "last_sent_at": "2026-12-26T05:13:24Z"
+  "last_sent_at": "2026-12-27T05:17:28Z"
 }
