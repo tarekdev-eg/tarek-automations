@@ -14,7 +14,8 @@
     "12-request-smuggling.md",
     "13-business-logic.md",
     "14-jwt.md",
-    "15-subdomain-takeover.md"
+    "15-subdomain-takeover.md",
+    "16-host-header.md"
   ],
-  "last_sent_at": "2026-12-27T05:17:28Z"
+  "last_sent_at": "2026-12-28T05:35:53Z"
 }
