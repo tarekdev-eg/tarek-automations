@@ -19,7 +19,8 @@
     "17-oauth-redirect.md",
     "18-cors.md",
     "19-file-upload.md",
-    "20-cache-poisoning.md"
+    "20-cache-poisoning.md",
+    "21-prototype-pollution.md"
   ],
-  "last_sent_at": "2027-01-01T05:27:12Z"
+  "last_sent_at": "2027-01-02T05:14:40Z"
 }
